@@ -141,7 +141,7 @@ function Watch-Game {
 function Initialize-UI {
     Add-Type -AssemblyName System.Windows.Forms,System.Drawing,PresentationCore,WindowsBase
     [Windows.Forms.Application]::EnableVisualStyles()
-    $f=New-Object System.Windows.Forms.Form; $f.Text='LOGSEER / G.A.M.M.A. CO-OP DEPLOYMENT 1.4'; $f.StartPosition='CenterScreen'; $f.ClientSize=New-Object System.Drawing.Size(1060,730); $f.FormBorderStyle='FixedDialog'; $f.MaximizeBox=$false; $f.BackColor=(Ui-Color '#171e19'); $f.ForeColor=(Ui-Color '#d9ddcc'); $f.Font=New-Object System.Drawing.Font('Segoe UI',10)
+    $f=New-Object System.Windows.Forms.Form; $f.Text='LOGSEER / G.A.M.M.A. CO-OP DEPLOYMENT 1.4.1'; $f.StartPosition='CenterScreen'; $f.ClientSize=New-Object System.Drawing.Size(1060,730); $f.FormBorderStyle='FixedDialog'; $f.MaximizeBox=$false; $f.BackColor=(Ui-Color '#171e19'); $f.ForeColor=(Ui-Color '#d9ddcc'); $f.Font=New-Object System.Drawing.Font('Segoe UI',10)
     $art=New-Object System.Windows.Forms.PictureBox; $art.SetBounds(14,14,300,140); $art.SizeMode='Zoom'; $art.BackColor=(Ui-Color '#232c23'); $f.Controls.Add($art)
     $title=Ui-Label 'G.A.M.M.A. / CO-OP' 330 20 700 45; $title.Font=New-Object System.Drawing.Font('Segoe UI Semibold',27); $title.ForeColor=(Ui-Color '#e8d18c'); $f.Controls.Add($title)
     $sub=Ui-Label 'LOGSEER  //  НЕОФИЦИАЛЬНЫЙ УСТАНОВЩИК  //  A:\STALKER' 334 70 700 28; $f.Controls.Add($sub)
@@ -189,6 +189,11 @@ function Initialize-UI {
     elseif (Test-Path -LiteralPath $script:ArtCache) { try { Ui-SetArt $script:ArtCache } catch { Write-Warning $_.Exception.Message } }
     elseif (-not $NoOnlineArt) { try { $url='https://github.com/user-attachments/assets/84c1bc08-f957-4372-bc98-3bef29f666d1'; Write-Host "Арт: $url -> $script:ArtCache"; $script:UiImageClient=New-Object System.Net.WebClient; $script:UiImageClient.Headers['User-Agent']=$BrowserAgent; $script:ArtTask=$script:UiImageClient.DownloadFileTaskAsync([uri]$url,$script:ArtCache) } catch { Write-Warning $_.Exception.Message } }
     if ($MusicFile) { if (Test-Path -LiteralPath $MusicFile -PathType Leaf) { $script:MusicPath=(Get-Item -LiteralPath $MusicFile).FullName; Write-Host "Музыка готова (по умолчанию выключена): $script:MusicPath" } else { Write-Warning "Музыка не найдена: $MusicFile" } }
+    elseif ($env:LOGSEER_GAMMA_EMBEDDED_MUSIC -and (Test-Path -LiteralPath $env:LOGSEER_GAMMA_EMBEDDED_MUSIC -PathType Leaf)) {
+        $script:MusicPath=$env:LOGSEER_GAMMA_EMBEDDED_MUSIC
+        Write-Host '[AUDIO] Встроенная музыка: автоматический запуск, громкость 28%.'
+        try { Ui-PlayMusic } catch { $script:MusicOn=$false; $musicButton.Text='Музыка: ВЫКЛ'; Write-Warning "[AUDIO] $($_.Exception.Message)" }
+    }
     elseif (Test-Path -LiteralPath (Join-Path $PortableHome 'menu.mp3')) { $script:MusicPath=Join-Path $PortableHome 'menu.mp3' }
 }
 function Read-Host([string]$Prompt) {
