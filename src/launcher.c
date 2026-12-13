@@ -1,35 +1,10 @@
 /* Native x64 launcher. No external CRT or libraries beyond Windows APIs.
    Embedded PowerShell payload is generated from the PowerShell source at build time. */
-#define WIN __declspec(dllimport)
-typedef unsigned short wchar_t;
-typedef unsigned long DWORD;
-typedef int BOOL;
-typedef void *HANDLE;
-typedef const wchar_t *LPCWSTR;
-typedef wchar_t *LPWSTR;
-typedef unsigned short WORD;
-typedef unsigned char BYTE;
-typedef unsigned long long U64;
-typedef struct { DWORD cb; LPWSTR lpReserved,lpDesktop,lpTitle; DWORD dwX,dwY,dwXSize,dwYSize,dwXCountChars,dwYCountChars,dwFillAttribute,dwFlags; WORD wShowWindow,cbReserved2; BYTE *lpReserved2; HANDLE hStdInput,hStdOutput,hStdError; } STARTUPINFOW;
-typedef struct { HANDLE hProcess,hThread; DWORD dwProcessId,dwThreadId; } PROCESS_INFORMATION;
-WIN DWORD GetModuleFileNameW(HANDLE,LPWSTR,DWORD);
-WIN DWORD GetTempPathW(DWORD,LPWSTR);
-WIN DWORD GetSystemDirectoryW(LPWSTR,DWORD);
-WIN DWORD GetCurrentProcessId(void);
-WIN U64 GetTickCount64(void);
-WIN BOOL CreateDirectoryW(LPCWSTR,void*);
-WIN BOOL RemoveDirectoryW(LPCWSTR);
-WIN HANDLE CreateFileW(LPCWSTR,DWORD,DWORD,void*,DWORD,DWORD,HANDLE);
-WIN BOOL WriteFile(HANDLE,const void*,DWORD,DWORD*,void*);
-WIN BOOL CloseHandle(HANDLE);
-WIN BOOL DeleteFileW(LPCWSTR);
-WIN BOOL SetEnvironmentVariableW(LPCWSTR,LPCWSTR);
-WIN BOOL CreateProcessW(LPCWSTR,LPWSTR,void*,void*,BOOL,DWORD,void*,LPCWSTR,STARTUPINFOW*,PROCESS_INFORMATION*);
-WIN DWORD WaitForSingleObject(HANDLE,DWORD);
-WIN BOOL GetExitCodeProcess(HANDLE,DWORD*);
-WIN LPCWSTR GetCommandLineW(void);
-WIN void ExitProcess(DWORD);
-WIN int MessageBoxW(HANDLE,LPCWSTR,LPCWSTR,unsigned int);
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <wchar.h>
+#include <stdint.h>
+typedef uint64_t U64;
 #include "payload.h"
 #define CAP 32768
 static wchar_t home[CAP], temp[CAP], dir[CAP], script[CAP], ps[CAP], cmd[CAP];
@@ -43,10 +18,10 @@ static void cleanup(void){ if(created_script) DeleteFileW(script); if(created_di
 static void fail(LPCWSTR s){ cleanup(); MessageBoxW(0,s,L"LogSeer GAMMA Installer",0x10); ExitProcess(1); }
 static LPCWSTR args(void){ LPCWSTR p=GetCommandLineW(); if(*p==L'"'){++p;while(*p&&*p!=L'"')++p;if(*p)++p;}else{while(*p&&*p!=L' '&&*p!=L'\t')++p;} while(*p==L' '||*p==L'\t')++p;return p; }
 static int equal(LPCWSTR a,LPCWSTR b){ while(*a&&*a==*b){++a;++b;} return *a==*b; }
-void mainCRTStartup(void){
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR commandLine, int show){
     DWORD n, written=0, code=1; unsigned i; HANDLE f;
     /* CI smoke check: no installer launch, no network, no disk modifications. */
-    if(equal(args(),L"--self-check")) ExitProcess(sizeof(payload)>1000 && payload[0]==0xef && payload[1]==0xbb && payload[2]==0xbf ? 0 : 1);
+    if(equal(commandLine,L"--self-check")) ExitProcess(sizeof(payload)>1000 && payload[0]==0xef && payload[1]==0xbb && payload[2]==0xbf ? 0 : 1);
     n=GetModuleFileNameW(0,home,CAP); if(!n||n>=CAP)fail(L"Cannot determine EXE directory.");
     while(n&&home[n-1]!=L'\\')--n; if(!n)fail(L"Invalid EXE path."); home[n]=0;
     n=GetTempPathW(CAP,temp); if(!n||n>=CAP)fail(L"Cannot locate TEMP.");
@@ -62,5 +37,5 @@ void mainCRTStartup(void){
     if(!CreateProcessW(ps,cmd,0,0,0,0x10,0,home,&si,&pi))fail(L"Cannot start Windows PowerShell 5.1.");
     CloseHandle(pi.hThread); WaitForSingleObject(pi.hProcess,0xffffffff); GetExitCodeProcess(pi.hProcess,&code); CloseHandle(pi.hProcess); cleanup();
     if(code) MessageBoxW(0,L"Installer exited without completing. See A:\\STALKER\\Installer\\Logs or the PowerShell output.",L"LogSeer GAMMA Installer",0x30);
-    ExitProcess(code);
+    return (int)code;
 }
