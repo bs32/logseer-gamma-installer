@@ -1,9 +1,5 @@
 name: Prepare v1.4.1 soundtrack release
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/prepare-soundtrack-release.yml'
   workflow_dispatch:
 permissions:
   contents: write
@@ -22,5 +18,5 @@ jobs:
             echo "Release already exists; leaving it unchanged."
             exit 0
           fi
-          gh release create v1.4.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease --title "LogSeer GAMMA Installer v1.4.1 Soundtrack Edition" --notes "Experimental Windows x64 portable installer with an embedded MP3, automatic playback and volume control. GUI, playback and full installation on Windows are not yet validated. The owner must attach the soundtrack EXE and its SHA256 file before publishing; distribute only with appropriate audio rights."
+          gh release create v1.4.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease --title "LogSeer GAMMA Installer v1.4.1 Soundtrack Edition" --notes "Windows x64 portable installer. Attach the locally verified soundtrack EXE and SHA256 before publishing. The publisher must have audio redistribution rights. Full game installation is not tested."
           gh release view v1.4.1 --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease

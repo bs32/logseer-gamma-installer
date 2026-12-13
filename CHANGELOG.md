@@ -1,10 +1,12 @@
-# Changelog
+﻿# Changelog
 
-## v1.4.1 Soundtrack Edition (pre-release candidate)
+## v1.4.1 Soundtrack Edition (pre-release)
 - Optional MP3 embedded byte-for-byte in the single executable.
 - Autoplay, loop, volume slider (initial 28%), mute and track selection.
 - Local build accepts an MP3 path. Music-free CI artifacts are kept separate from soundtrack releases.
-- Windows playback and full installation remain unverified.
+- Windows playback, loop, controls and preview GUI verified; full game installation remains untested.
+- Replaced the failing native wrapper with an in-process Windows PowerShell STA host; build needs no Python/MSVC.
+- Added resource SHA256 validation, GUI-only preview and Windows smoke checks.
 
 ## v1.4.0 Portable
 - Native Windows x64 executable with embedded PowerShell 5.1 script.

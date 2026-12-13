@@ -10,16 +10,21 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Validate PowerShell syntax
         shell: powershell
         run: |
-          $tokens = $null; $errors = $null
-          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'src/Install-STALKER-GAMMA-Coop-v1.4.ps1').Path, [ref]$tokens, [ref]$errors)
-          if ($errors.Count) { $errors | Format-List; exit 1 }
-      - name: Build native portable EXE without bundled music
+          Get-ChildItem src,tools -Filter *.ps1 -Recurse | ForEach-Object {
+            $tokens = $null; $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { throw ($errors | Out-String) }
+          }
+      - name: Build portable x64 EXE without bundled music
         shell: cmd
         run: tools\build.cmd
+      - name: Verify GUI preview without installation
+        shell: powershell
+        run: tools/Test-App.ps1
       - name: Verify executable (no game installation)
         timeout-minutes: 2
         shell: powershell
@@ -31,12 +36,19 @@ jobs:
             throw 'EXE self-check timed out after 30 seconds'
           }
           if ($p.ExitCode -ne 0) { throw "EXE self-check: $($p.ExitCode)" }
+          $p.Refresh()
+          $preview = Start-Process -FilePath $exe -ArgumentList '-GuiOnly','-NoShow' -PassThru -WindowStyle Hidden
+          if (-not $preview.WaitForExit(30000)) { $preview.Kill(); throw 'GUI preview timed out' }
+          $preview.Refresh()
+          if ($preview.ExitCode -ne 0) { throw 'GUI preview failed' }
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $(Split-Path $exe -Leaf)" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: LogSeer-GAMMA-Installer-v1.4.1-no-embedded-music-x64
-          path: dist/*
+          path: |
+            dist/LogSeer-GAMMA-Installer-v1.4.1-portable-x64.exe
+            dist/SHA256SUMS.txt
           if-no-files-found: error
 # Music edition is published from a locally built and verified EXE.
 # A silent CI artifact must not be published as a music edition.

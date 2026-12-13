@@ -25,7 +25,9 @@ param(
     [switch]$SkipDependencies,
     [string]$ArtPath,
     [string]$MusicFile,
-    [switch]$NoOnlineArt
+    [switch]$NoOnlineArt,
+    [switch]$GuiOnly,
+    [switch]$NoShow
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'Continue'
@@ -36,11 +38,11 @@ if ($env:LOGSEER_GAMMA_PORTABLE_HOME -and (Test-Path -LiteralPath $env:LOGSEER_G
     $PortableHome = $env:LOGSEER_GAMMA_PORTABLE_HOME
 }
 $Root = 'A:\STALKER'
-$Anomaly = Join-Path $Root 'Anomaly'
-$Gamma = Join-Path $Root 'GAMMA'
-$Downloads = Join-Path $Root 'Downloads'
-$Work = Join-Path $Root 'Installer'
-$State = Join-Path $Work 'state'
+$Anomaly = [IO.Path]::Combine($Root, 'Anomaly')
+$Gamma = [IO.Path]::Combine($Root, 'GAMMA')
+$Downloads = [IO.Path]::Combine($Root, 'Downloads')
+$Work = [IO.Path]::Combine($Root, 'Installer')
+$State = [IO.Path]::Combine($Work, 'state')
 $GammaPage = 'https://www.mediafire.com/file_premium/xgldcs2qbzpcz20/GAMMA_RC3.7z/file'
 $GammaMirror = 'https://gofile.io/d/Y8NnGS'
 $LauncherPage = 'https://www.mediafire.com/file_premium/j0utbeejnxcdku7/G.A.M.M.A._Launcher_v8.6.7z/file'
@@ -773,6 +775,21 @@ function Initialize-Anomaly([string]$Exe,[string]$Directory) {
     } finally { $script:InitWatch=$false }
 }
 
+if ($NoShow -and -not $GuiOnly) { throw '-NoShow requires -GuiOnly.' }
+if ($GuiOnly) {
+    # Preview must not create installation folders, locks, logs or downloads.
+    $NoOnlineArt=$true
+    $Work=Join-Path ([IO.Path]::GetTempPath()) ('LogSeer-preview-'+[guid]::NewGuid().ToString('N'))
+    Initialize-UI
+    $script:UiFinished=$true
+    $script:Ui.Stop.Text='Закрыть'
+    $script:Ui.Stage.Text='Просмотр интерфейса — установка не запущена'
+    if ($NoShow) { $script:Ui.Form.Hide(); return }
+    while (-not $script:Ui.Form.IsDisposed) { Ui-Pump; Start-Sleep -Milliseconds 80 }
+    $script:UiTimer.Stop(); $script:UiTimer.Dispose()
+    if ($script:Music) { $script:Music.Close() }
+    return
+}
 $success=$false
 $lockHandle=$null
 try {
