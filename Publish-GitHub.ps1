@@ -1,23 +1,31 @@
 #requires -Version 5.1
-# Optional release helper for a local clone of the existing GitHub repository.
+param([Parameter(Mandatory=$true)][string]$ExePath)
 $ErrorActionPreference = 'Stop'
-Set-Location -LiteralPath $PSScriptRoot
 $repo = 'bs32/logseer-gamma-installer'
-$tag = 'v1.4.0'
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'Git is required.' }
-$remote = & git remote get-url origin
-if ($LASTEXITCODE -ne 0 -or $remote -notin @("https://github.com/$repo.git","https://github.com/$repo","git@github.com:$repo.git")) { throw "Unexpected origin: $remote" }
-$branch = & git branch --show-current
-if ($branch -ne 'main') { throw 'Use the main branch.' }
-if (& git status --porcelain) { throw 'Commit or discard local changes before release.' }
-& git fetch origin main --tags
-if ($LASTEXITCODE -ne 0) { throw 'Fetch failed.' }
-if ((& git rev-parse HEAD) -ne (& git rev-parse origin/main)) { throw 'Local HEAD must match origin/main.' }
-if (& git tag --list $tag) { throw "Tag $tag already exists; do not overwrite a release." }
-Write-Host "Target: public repository $repo. Publish tag $tag only after successful CI and Windows validation."
+$tag = 'v1.4.1'
+$expected = 'FF25E407D0FCA5E09A86ABAB843D714828E9925D22AE2849CDBFEFED98F3C9AE'
+$exe = Get-Item -LiteralPath $ExePath
+if ($exe.Name -ne 'LogSeer-GAMMA-Installer-v1.4.1-music-x64.exe') { throw 'Unexpected asset name.' }
+if ((Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash -ne $expected) { throw 'EXE hash does not match the verified soundtrack build.' }
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'Install GitHub CLI and sign in first.' }
+& gh auth status --hostname github.com
+if ($LASTEXITCODE -ne 0) { throw 'Run gh auth login first.' }
+Write-Host "Public pre-release $repo / $tag. Publish the track only if you have redistribution rights."
 if ((Read-Host "Type $tag to confirm") -ne $tag) { throw 'Cancelled.' }
-& git tag $tag
-if ($LASTEXITCODE -ne 0) { throw 'Tag creation failed.' }
-& git push origin $tag
-if ($LASTEXITCODE -ne 0) { throw 'Push failed; inspect the local tag before retrying.' }
-Write-Host "GitHub Actions will attempt to build and publish the release: https://github.com/$repo/actions"
+$sum = Join-Path $exe.DirectoryName 'LogSeer-GAMMA-Installer-v1.4.1-SHA256.txt'
+("$($expected.ToLowerInvariant())  $($exe.Name)") | Set-Content -LiteralPath $sum -Encoding ascii
+$existing = & gh release view $tag --repo $repo --json isDraft,assets 2>$null
+if ($LASTEXITCODE -eq 0) {
+    $meta = $existing | ConvertFrom-Json
+    if (-not $meta.isDraft) { throw 'Release is already published; refusing to overwrite it.' }
+    if ($meta.assets.Count -gt 0) { throw 'Draft already has assets; inspect it in GitHub before editing.' }
+    & gh release upload $tag $exe.FullName $sum --repo $repo
+    if ($LASTEXITCODE -ne 0) { throw 'Upload failed; draft remains unpublished.' }
+    & gh release edit $tag --repo $repo --draft=false --prerelease
+    if ($LASTEXITCODE -ne 0) { throw 'Publishing draft failed.' }
+} else {
+    & gh release create $tag $exe.FullName $sum --repo $repo --target main --prerelease --title 'LogSeer GAMMA Installer v1.4.1 Soundtrack Edition' --notes 'Experimental Windows x64 portable installer with embedded MP3. GUI, playback and full installation have not been validated on Windows.'
+    if ($LASTEXITCODE -ne 0) { throw 'Release creation failed.' }
+}
+& gh release view $tag --repo $repo --json url,isDraft,isPrerelease,assets
+if ($LASTEXITCODE -ne 0) { throw 'Could not verify release.' }
