@@ -1,0 +1,11 @@
+/build/
+/dist/
+*.log
+*.7z
+*.rar
+*.zip
+*.exe
+*.mp3
+*.ogg
+*.wav
+.env
