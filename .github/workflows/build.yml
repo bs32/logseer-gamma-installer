@@ -2,13 +2,13 @@ name: Windows portable installer
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Validate PowerShell syntax
@@ -17,37 +17,26 @@ jobs:
           $tokens = $null; $errors = $null
           $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'src/Install-STALKER-GAMMA-Coop-v1.4.ps1').Path, [ref]$tokens, [ref]$errors)
           if ($errors.Count) { $errors | Format-List; exit 1 }
-      - name: Build native portable EXE
+      - name: Build native portable EXE without bundled music
         shell: cmd
         run: tools\build.cmd
       - name: Verify executable (no game installation)
+        timeout-minutes: 2
         shell: powershell
         run: |
-          $exe = (Resolve-Path 'dist/LogSeer-GAMMA-Installer-v1.4-portable-x64.exe').Path
-          $p = Start-Process $exe -ArgumentList '--self-check' -Wait -PassThru
+          $exe = (Resolve-Path 'dist/LogSeer-GAMMA-Installer-v1.4.1-portable-x64.exe').Path
+          $p = Start-Process -FilePath $exe -ArgumentList '--self-check' -PassThru
+          if (-not $p.WaitForExit(30000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw 'EXE self-check timed out after 30 seconds'
+          }
           if ($p.ExitCode -ne 0) { throw "EXE self-check: $($p.ExitCode)" }
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $(Split-Path $exe -Leaf)" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: LogSeer-GAMMA-Installer-portable-x64
+          name: LogSeer-GAMMA-Installer-v1.4.1-no-embedded-music-x64
           path: dist/*
           if-no-files-found: error
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: windows-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: LogSeer-GAMMA-Installer-portable-x64
-          path: dist
-      - name: Publish release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist -File | ForEach-Object FullName) --repo $env:GITHUB_REPOSITORY --verify-tag --title "LogSeer GAMMA Installer $env:GITHUB_REF_NAME" --notes "Unofficial Windows x64 portable installer. Requires built-in Windows PowerShell 5.1. No game files or music bundled."
-          if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
+# Music edition is published from a locally built and verified EXE.
+# A silent CI artifact must not be published as a music edition.
