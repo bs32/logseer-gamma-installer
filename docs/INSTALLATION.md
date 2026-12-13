@@ -1,4 +1,4 @@
-# Руководство по установке (v1.4 Portable)
+# Руководство по установке (v1.4.1 Portable)
 
 ## Перед началом
 
@@ -40,4 +40,4 @@
 - [Anomaly](https://www.moddb.com/mods/stalker-anomaly)
 - [xrRazom Slim](https://www.moddb.com/mods/stalker-anomaly/addons/xrrazom-stalker-anomaly-co-op-slim)
 
-Проект неофициальный, не содержит игровые архивы или музыку. Полная установка на Windows пока не подтверждена.
+Проект неофициальный, не содержит игровые архивы. В Soundtrack Edition музыка встроена в EXE; отдельный MP3 не требуется. Сборка без музыки позволяет выбрать локальный файл. Полная установка на Windows пока не подтверждена.
