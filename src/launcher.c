@@ -32,14 +32,14 @@ WIN void ExitProcess(DWORD);
 WIN int MessageBoxW(HANDLE,LPCWSTR,LPCWSTR,unsigned int);
 #include "payload.h"
 #define CAP 32768
-static wchar_t home[CAP], temp[CAP], dir[CAP], script[CAP], ps[CAP], cmd[CAP];
+static wchar_t home[CAP], temp[CAP], dir[CAP], script[CAP], music[CAP], ps[CAP], cmd[CAP];
 static STARTUPINFOW si;
 static PROCESS_INFORMATION pi;
-static int created_dir, created_script;
+static int created_dir, created_script, created_music;
 static unsigned len(LPCWSTR s) { unsigned i=0; while(s[i]) ++i; return i; }
 static int append(LPWSTR dst,LPCWSTR src) { unsigned a=len(dst), b=len(src),i; if(a+b>=CAP)return 0; for(i=0;i<=b;++i)dst[a+i]=src[i]; return 1; }
 static int hex(LPWSTR dst,U64 n) { wchar_t tmp[17]; unsigned i; for(i=0;i<16;++i) tmp[15-i]=L"0123456789abcdef"[(n>>(i*4))&15]; tmp[16]=0; return append(dst,tmp); }
-static void cleanup(void){ if(created_script) DeleteFileW(script); if(created_dir) RemoveDirectoryW(dir); }
+static void cleanup(void){ if(created_music) DeleteFileW(music); if(created_script) DeleteFileW(script); if(created_dir) RemoveDirectoryW(dir); }
 static void fail(LPCWSTR s){ cleanup(); MessageBoxW(0,s,L"LogSeer GAMMA Installer",0x10); ExitProcess(1); }
 static LPCWSTR args(void){ LPCWSTR p=GetCommandLineW(); if(*p==L'"'){++p;while(*p&&*p!=L'"')++p;if(*p)++p;}else{while(*p&&*p!=L' '&&*p!=L'\t')++p;} while(*p==L' '||*p==L'\t')++p;return p; }
 static int equal(LPCWSTR a,LPCWSTR b){ while(*a&&*a==*b){++a;++b;} return *a==*b; }
@@ -55,6 +55,14 @@ void mainCRTStartup(void){
     if(!append(script,dir)||!append(script,L"\\Install-STALKER-GAMMA-Coop-v1.4.ps1"))fail(L"Script path too long.");
     f=CreateFileW(script,0x40000000,0,0,1,0x80,0); if(f==(HANDLE)(long long)-1)fail(L"Cannot extract embedded installer."); created_script=1;
     if(!WriteFile(f,payload,(DWORD)sizeof(payload),&written,0)||written!=sizeof(payload)){CloseHandle(f);fail(L"Cannot write embedded installer.");} CloseHandle(f);
+    /* The optional user-provided track is stored verbatim and extracted only for playback. */
+    if(MUSIC_SIZE){
+        if(!append(music,dir)||!append(music,L"\\menu.mp3"))fail(L"Music path too long.");
+        f=CreateFileW(music,0x40000000,0,0,1,0x80,0); if(f==(HANDLE)(long long)-1)fail(L"Cannot extract embedded music."); created_music=1;
+        written=0;
+        if(!WriteFile(f,music_payload,(DWORD)MUSIC_SIZE,&written,0)||written!=MUSIC_SIZE){CloseHandle(f);fail(L"Cannot write embedded music.");} CloseHandle(f);
+        if(!SetEnvironmentVariableW(L"LOGSEER_GAMMA_EMBEDDED_MUSIC",music))fail(L"Cannot set embedded music path.");
+    } else { SetEnvironmentVariableW(L"LOGSEER_GAMMA_EMBEDDED_MUSIC",0); }
     if(!SetEnvironmentVariableW(L"LOGSEER_GAMMA_PORTABLE_HOME",home))fail(L"Cannot set portable directory.");
     n=GetSystemDirectoryW(ps,CAP); if(!n||n>=CAP||!append(ps,L"\\WindowsPowerShell\\v1.0\\powershell.exe"))fail(L"Windows PowerShell not found.");
     if(!append(cmd,L"\"")||!append(cmd,ps)||!append(cmd,L"\" -NoProfile -STA -ExecutionPolicy Bypass -File \"")||!append(cmd,script)||!append(cmd,L"\" ")||!append(cmd,args()))fail(L"Command line too long.");
