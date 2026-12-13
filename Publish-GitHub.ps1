@@ -28,8 +28,12 @@ $run=@($runs | ConvertFrom-Json)
 if ($run.Count -ne 1 -or $run[0].status -ne 'completed' -or $run[0].conclusion -ne 'success') { throw 'The current commit must pass Windows CI before release.' }
 $sum=Join-Path $exe.DirectoryName 'SHA256SUMS.txt'
 [IO.File]::WriteAllText($sum,$hash+'  '+$exe.Name+"`r`n",[Text.Encoding]::ASCII)
-$existing=& $gh release view $tag --repo $repo --json isDraft,assets 2>$null
-if ($LASTEXITCODE -eq 0) {
+$releases=& $gh release list --repo $repo --limit 100 --json tagName,isDraft
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect existing releases.' }
+$matching=@($releases | ConvertFrom-Json | Where-Object { $_.tagName -eq $tag })
+if ($matching.Count -gt 0) {
+    $existing=& $gh release view $tag --repo $repo --json isDraft,assets
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect existing release assets.' }
     $meta=$existing | ConvertFrom-Json
     if (-not $meta.isDraft) { throw 'Published release will not be overwritten.' }
     if ($meta.assets.Count -gt 0) { throw 'Draft already contains assets; inspect before replacing anything.' }
