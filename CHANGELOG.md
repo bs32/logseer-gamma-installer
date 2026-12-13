@@ -1,5 +1,12 @@
 ﻿# Changelog
 
+## v1.4.2 Soundtrack Edition (pre-release)
+- Initial folder selection before installation directories, logs or lock creation; A:\STALKER remains only the default.
+- All component paths, archive search and free-space checks follow the chosen local drive/folder; spaces and Cyrillic are supported.
+- Dedicated yes/no, file-source and manual-action dialogs with button consequence descriptions; no unnecessary text/numeric input or duplicated confirmation buttons.
+- Music stays off until manually enabled; loop and initial volume 28% retained. Removed track/art picker controls.
+- Windows tests cover safe cancellation at actual startup, path validation, component paths, dialog controls and manual music playback.
+
 ## v1.4.1 Soundtrack Edition (pre-release)
 - Optional MP3 embedded byte-for-byte in the single executable.
 - Autoplay, loop, volume slider (initial 28%), mute and track selection.

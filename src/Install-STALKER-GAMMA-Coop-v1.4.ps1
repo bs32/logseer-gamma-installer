@@ -27,7 +27,8 @@ param(
     [string]$MusicFile,
     [switch]$NoOnlineArt,
     [switch]$GuiOnly,
-    [switch]$NoShow
+    [switch]$NoShow,
+    [string]$InstallDirectory = 'A:\STALKER'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'Continue'
@@ -37,7 +38,7 @@ $PortableHome = $PSScriptRoot
 if ($env:LOGSEER_GAMMA_PORTABLE_HOME -and (Test-Path -LiteralPath $env:LOGSEER_GAMMA_PORTABLE_HOME -PathType Container)) {
     $PortableHome = $env:LOGSEER_GAMMA_PORTABLE_HOME
 }
-$Root = 'A:\STALKER'
+$Root = $InstallDirectory
 $Anomaly = [IO.Path]::Combine($Root, 'Anomaly')
 $Gamma = [IO.Path]::Combine($Root, 'GAMMA')
 $Downloads = [IO.Path]::Combine($Root, 'Downloads')
@@ -109,25 +110,6 @@ function Ui-PlayMusic {
     if (-not $script:Music -or -not $script:MusicPath) { return }
     $script:Music.Open([uri]$script:MusicPath); $script:Music.Volume=($script:Ui.Volume.Value / 100.0); $script:Music.Play(); $script:MusicOn=$true; $script:Ui.MusicButton.Text='Музыка: ВКЛ'
 }
-function Find-MenuTrack {
-    $mods=Join-Path $Gamma 'mods'
-    if (-not (Test-Path -LiteralPath $mods -PathType Container)) { return $null }
-    foreach ($mod in @(Get-ChildItem -LiteralPath $mods -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'main.menu|deathcard' })) {
-        $musicDir=Join-Path $mod.FullName 'gamedata\sounds\music'
-        if (-not (Test-Path -LiteralPath $musicDir)) { continue }
-        $tracks=@(Get-ChildItem -LiteralPath $musicDir -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in @('.ogg','.wav','.mp3','.wma') })
-        foreach ($track in $tracks) { Write-Host "Кандидат музыки меню: $($track.FullName)" }
-        $candidate=$tracks | Where-Object { $_.Name -match 'day.one|menu|deathcard' } | Select-Object -First 1
-        if (-not $candidate -and $tracks.Count -eq 1) { $candidate=$tracks[0] }
-        if ($candidate) { return $candidate.FullName }
-    }
-    return $null
-}
-function Ui-ChooseMusic {
-    $d=New-Object System.Windows.Forms.OpenFileDialog; $d.Title='Выбери локальную музыку из меню GAMMA (WAV, MP3, WMA, OGG при наличии кодека)'; $d.Filter='Audio (*.mp3;*.wav;*.wma;*.ogg)|*.mp3;*.wav;*.wma;*.ogg'; $d.CheckFileExists=$true
-    if (Test-Path -LiteralPath $Gamma) { $d.InitialDirectory=$Gamma }; $candidate=Find-MenuTrack; if ($candidate) { $d.InitialDirectory=Split-Path $candidate -Parent; $d.FileName=$candidate }
-    try { if ($d.ShowDialog($script:Ui.Form) -eq 'OK') { $script:MusicPath=$d.FileName; Ui-PlayMusic; Write-Host "Аудио: $script:MusicPath" } } finally { $d.Dispose() }
-}
 function Get-GameProcesses([string]$Directory) {
     foreach ($p in @(Get-Process -Name 'AnomalyLauncher','AnomalyDX*','Anomaly*','xrEngine' -ErrorAction SilentlyContinue | Sort-Object Id -Unique)) {
         try { $path=$p.Path; if ($path -and $path.StartsWith(($Directory.TrimEnd('\')+'\'),[StringComparison]::OrdinalIgnoreCase)) { $p } } catch { }
@@ -140,19 +122,18 @@ function Watch-Game {
         if (-not $map.ContainsKey($p.Id)) { $map[$p.Id]=$p.ProcessName; Microsoft.PowerShell.Utility\Write-Host "[INIT] PID $($p.Id): $($p.ProcessName)"; $script:Ui.Log.AppendText("[INIT] PID $($p.Id): $($p.ProcessName)`r`n") }
     }
 }
-function Initialize-UI {
+function Initialize-UI([switch]$DeferArt) {
     Add-Type -AssemblyName System.Windows.Forms,System.Drawing,PresentationCore,WindowsBase
     [Windows.Forms.Application]::EnableVisualStyles()
-    $f=New-Object System.Windows.Forms.Form; $f.Text='LOGSEER / G.A.M.M.A. CO-OP DEPLOYMENT 1.4.1'; $f.StartPosition='CenterScreen'; $f.ClientSize=New-Object System.Drawing.Size(1060,730); $f.FormBorderStyle='FixedDialog'; $f.MaximizeBox=$false; $f.BackColor=(Ui-Color '#171e19'); $f.ForeColor=(Ui-Color '#d9ddcc'); $f.Font=New-Object System.Drawing.Font('Segoe UI',10)
+    $f=New-Object System.Windows.Forms.Form; $f.Text='LOGSEER / G.A.M.M.A. CO-OP DEPLOYMENT 1.4.2'; $f.StartPosition='CenterScreen'; $f.ClientSize=New-Object System.Drawing.Size(1060,730); $f.FormBorderStyle='FixedDialog'; $f.MaximizeBox=$false; $f.BackColor=(Ui-Color '#171e19'); $f.ForeColor=(Ui-Color '#d9ddcc'); $f.Font=New-Object System.Drawing.Font('Segoe UI',10)
     $art=New-Object System.Windows.Forms.PictureBox; $art.SetBounds(14,14,300,140); $art.SizeMode='Zoom'; $art.BackColor=(Ui-Color '#232c23'); $f.Controls.Add($art)
     $title=Ui-Label 'G.A.M.M.A. / CO-OP' 330 20 700 45; $title.Font=New-Object System.Drawing.Font('Segoe UI Semibold',27); $title.ForeColor=(Ui-Color '#e8d18c'); $f.Controls.Add($title)
-    $sub=Ui-Label 'LOGSEER  //  НЕОФИЦИАЛЬНЫЙ УСТАНОВЩИК  //  A:\STALKER' 334 70 700 28; $f.Controls.Add($sub)
+    $sub=Ui-Label "LOGSEER  //  НЕОФИЦИАЛЬНЫЙ УСТАНОВЩИК  //  $Root" 334 70 700 28; $sub.AutoEllipsis=$true; $f.Controls.Add($sub)
     $meta=Ui-Label 'ANOMALY 1.5.3   |   GAMMA RC3   |   xrRazom 1.5 Slim' 334 101 700 26; $f.Controls.Add($meta)
     $artCredit=Ui-Label 'Арт: репозиторий Grokitach / GAMMA' 14 155 315 22; $artCredit.Font=New-Object System.Drawing.Font('Segoe UI',8); $f.Controls.Add($artCredit)
     $musicButton=Ui-Button 'Музыка: ВЫКЛ' 334 135 145; $f.Controls.Add($musicButton)
-    $pickMusic=Ui-Button 'Выбрать трек' 488 135 125; $f.Controls.Add($pickMusic)
-    $pickArt=Ui-Button 'Выбрать арт' 622 135 115; $f.Controls.Add($pickArt)
-    $volume=New-Object System.Windows.Forms.TrackBar; $volume.SetBounds(744,132,110,40); $volume.Minimum=0; $volume.Maximum=100; $volume.Value=28; $volume.TickStyle='None'; $f.Controls.Add($volume)
+    $volumeLabel=Ui-Label 'Громкость' 495 141 90 24; $f.Controls.Add($volumeLabel)
+    $volume=New-Object System.Windows.Forms.TrackBar; $volume.SetBounds(584,132,170,40); $volume.Minimum=0; $volume.Maximum=100; $volume.Value=28; $volume.TickStyle='None'; $f.Controls.Add($volume)
     $clock=Ui-Label '00:00:00' 860 140 180 24; $f.Controls.Add($clock)
     $stage=Ui-Label 'Подготовка' 14 187 1028 27; $stage.Font=New-Object System.Drawing.Font('Segoe UI Semibold',12); $f.Controls.Add($stage)
     $overall=New-Object System.Windows.Forms.ProgressBar; $overall.SetBounds(14,216,1032,18); $f.Controls.Add($overall)
@@ -167,56 +148,154 @@ function Initialize-UI {
     $logs=Ui-Button 'Папка логов' 320 678 130; $f.Controls.Add($logs)
     $folder=Ui-Button 'Папка игры' 460 678 125; $f.Controls.Add($folder)
     $stop=Ui-Button 'Остановить' 886 678 160; $f.Controls.Add($stop)
-    $script:Ui=@{Form=$f;Art=$art;Stage=$stage;Overall=$overall;Operation=$op;Current=$current;Detail=$detail;Steps=$steps;Log=$box;AutoScroll=$auto;MusicButton=$musicButton;Clock=$clock;Stop=$stop;ArtCredit=$artCredit;Volume=$volume}
-    try { $script:Music=New-Object System.Windows.Media.MediaPlayer } catch { $musicButton.Enabled=$false; $pickMusic.Enabled=$false; $volume.Enabled=$false; $box.AppendText("[AUDIO] Медиаплеер Windows недоступен. Установка продолжится без музыки.`r`n") }
+    $script:Ui=@{Form=$f;Art=$art;PathLabel=$sub;Stage=$stage;Overall=$overall;Operation=$op;Current=$current;Detail=$detail;Steps=$steps;Log=$box;AutoScroll=$auto;MusicButton=$musicButton;Clock=$clock;Stop=$stop;ArtCredit=$artCredit;Volume=$volume}
+    try { $script:Music=New-Object System.Windows.Media.MediaPlayer; $script:Music.Volume=0.28 } catch { $musicButton.Enabled=$false; $volume.Enabled=$false; $box.AppendText("[AUDIO] Медиаплеер Windows недоступен. Установка продолжится без музыки.`r`n") }
     $volume.Add_ValueChanged({ if ($script:Music) { $script:Music.Volume=($script:Ui.Volume.Value / 100.0) } })
     if ($script:Music) {
     $script:Music.add_MediaEnded({ if ($script:MusicOn) { $script:Music.Position=[TimeSpan]::Zero; $script:Music.Play() } })
-    $script:Music.add_MediaFailed({ $script:MusicOn=$false; $script:Ui.MusicButton.Text='Музыка: ВЫКЛ'; $script:Ui.Log.AppendText("[AUDIO] Не удалось воспроизвести. Выбери MP3/WAV или установи подходящий кодек.`r`n") })
+    $script:Music.add_MediaFailed({ $script:MusicOn=$false; $script:Ui.MusicButton.Text='Музыка: ВЫКЛ'; $script:Ui.Log.AppendText("[AUDIO] Не удалось воспроизвести встроенную музыку. Установка может продолжаться без неё.`r`n") })
     }
-    $musicButton.Add_Click({ if ($script:MusicOn) { $script:Music.Pause(); $script:MusicOn=$false; $script:Ui.MusicButton.Text='Музыка: ВЫКЛ' } elseif ($script:MusicPath) { Ui-PlayMusic } else { Ui-ChooseMusic } })
-    $pickMusic.Add_Click({ Ui-ChooseMusic })
-    $pickArt.Add_Click({ $d=New-Object System.Windows.Forms.OpenFileDialog; $d.Filter='Images (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp'; try { if ($d.ShowDialog($script:Ui.Form) -eq 'OK') { $script:ManualArt=$true; Ui-SetArt $d.FileName; $script:Ui.ArtCredit.Text='Локальный арт пользователя' } } catch { $script:Ui.Log.AppendText("[ART] $($_.Exception.Message)`r`n") } finally { $d.Dispose() } })
+    $musicButton.Add_Click({ if ($script:MusicOn) { $script:Music.Pause(); $script:MusicOn=$false; $script:Ui.MusicButton.Text='Музыка: ВЫКЛ' } elseif ($script:MusicPath) { Ui-PlayMusic } })
     $copy.Add_Click({ try { [Windows.Forms.Clipboard]::SetText($script:Ui.Log.Text) } catch {} })
-    $logs.Add_Click({ if (Test-Path (Join-Path $Work 'Logs')) { Start-Process explorer.exe (Join-Path $Work 'Logs') } })
-    $folder.Add_Click({ if (Test-Path $Root) { Start-Process explorer.exe $Root } })
+    $logs.Add_Click({ if (Test-Path (Join-Path $Work 'Logs')) { Start-Process explorer.exe -ArgumentList ('"'+(Join-Path $Work 'Logs')+'"') } })
+    $folder.Add_Click({ if (Test-Path $Root) { Start-Process explorer.exe -ArgumentList ('"'+$Root+'"') } })
     $stop.Add_Click({ if ($script:UiFinished) { $script:Ui.Form.Close() } else { $script:StopRequested=$true; $script:Ui.Stop.Text='Остановка ожидает'; $script:Ui.Stop.Enabled=$false; $script:Ui.Log.AppendText("[STOP] Остановка перед следующей безопасной операцией; активный процесс не прерывается.`r`n") } })
     $f.Add_FormClosing({ param($sender,$e) if (-not $script:UiFinished) { $e.Cancel=$true; $script:StopRequested=$true; $script:Ui.Stop.Text='Остановка ожидает'; $script:Ui.Stop.Enabled=$false } })
     $script:UiTimer=New-Object System.Windows.Forms.Timer; $script:UiTimer.Interval=500
-    $script:UiTimer.Add_Tick({ $script:Ui.Clock.Text=('Время: {0:hh\:mm\:ss}' -f ((Get-Date)-$script:StartTime)); Watch-Game; if ($script:ArtTask -and $script:ArtTask.IsCompleted) { $t=$script:ArtTask; $script:ArtTask=$null; try { $t.GetAwaiter().GetResult(); if (-not $script:ManualArt) { Ui-SetArt $script:ArtCache } } catch { $script:Ui.Log.AppendText("[ART] Загрузка недоступна, можно выбрать локальный арт.`r`n") } finally { if ($script:UiImageClient) { $script:UiImageClient.Dispose(); $script:UiImageClient=$null } } } })
+    $script:UiTimer.Add_Tick({ $script:Ui.Clock.Text=('Время: {0:hh\:mm\:ss}' -f ((Get-Date)-$script:StartTime)); Watch-Game; if ($script:ArtTask -and $script:ArtTask.IsCompleted) { $t=$script:ArtTask; $script:ArtTask=$null; try { $t.GetAwaiter().GetResult(); Ui-SetArt $script:ArtCache } catch { $script:Ui.Log.AppendText("[ART] Загрузка оформления недоступна.`r`n") } finally { if ($script:UiImageClient) { $script:UiImageClient.Dispose(); $script:UiImageClient=$null } } } })
     $f.Show(); $script:UiTimer.Start(); Ui-Pump
     $script:ArtTask=$null
-    $script:ArtCache=Join-Path $Work 'gamma-official-banner.png'
-    if ($ArtPath) { try { Ui-SetArt $ArtPath; $artCredit.Text='Локальный арт пользователя' } catch { Write-Warning $_.Exception.Message } }
-    elseif (Test-Path -LiteralPath $script:ArtCache) { try { Ui-SetArt $script:ArtCache } catch { Write-Warning $_.Exception.Message } }
-    elseif (-not $NoOnlineArt) { try { $url='https://github.com/user-attachments/assets/84c1bc08-f957-4372-bc98-3bef29f666d1'; Write-Host "Арт: $url -> $script:ArtCache"; $script:UiImageClient=New-Object System.Net.WebClient; $script:UiImageClient.Headers['User-Agent']=$BrowserAgent; $script:ArtTask=$script:UiImageClient.DownloadFileTaskAsync([uri]$url,$script:ArtCache) } catch { Write-Warning $_.Exception.Message } }
+    if (-not $DeferArt) { Ui-LoadArt }
     if ($MusicFile) { if (Test-Path -LiteralPath $MusicFile -PathType Leaf) { $script:MusicPath=(Get-Item -LiteralPath $MusicFile).FullName; Write-Host "Музыка готова (по умолчанию выключена): $script:MusicPath" } else { Write-Warning "Музыка не найдена: $MusicFile" } }
     elseif ($env:LOGSEER_GAMMA_EMBEDDED_MUSIC -and (Test-Path -LiteralPath $env:LOGSEER_GAMMA_EMBEDDED_MUSIC -PathType Leaf)) {
         $script:MusicPath=$env:LOGSEER_GAMMA_EMBEDDED_MUSIC
-        Write-Host '[AUDIO] Встроенная музыка: автоматический запуск, громкость 28%.'
-        try { Ui-PlayMusic } catch { $script:MusicOn=$false; $musicButton.Text='Музыка: ВЫКЛ'; Write-Warning "[AUDIO] $($_.Exception.Message)" }
+        Write-Host '[AUDIO] Встроенная музыка выключена. Нажмите «Музыка: ВЫКЛ» для включения; громкость 28%.'
     }
     elseif (Test-Path -LiteralPath (Join-Path $PortableHome 'menu.mp3')) { $script:MusicPath=Join-Path $PortableHome 'menu.mp3' }
+    if (-not $script:MusicPath) { $musicButton.Enabled=$false; $volume.Enabled=$false }
+}
+function Ui-LoadArt {
+    $script:ArtCache=Join-Path $Work 'gamma-official-banner.png'
+    if ($ArtPath) { try { Ui-SetArt $ArtPath; $script:Ui.ArtCredit.Text='Локальный арт пользователя' } catch { Write-Warning $_.Exception.Message } }
+    elseif (Test-Path -LiteralPath $script:ArtCache) { try { Ui-SetArt $script:ArtCache } catch { Write-Warning $_.Exception.Message } }
+    elseif (-not $NoOnlineArt) { try { $url='https://github.com/user-attachments/assets/84c1bc08-f957-4372-bc98-3bef29f666d1'; $script:UiImageClient=New-Object System.Net.WebClient; $script:UiImageClient.Headers['User-Agent']=$BrowserAgent; $script:ArtTask=$script:UiImageClient.DownloadFileTaskAsync([uri]$url,$script:ArtCache) } catch { Write-Warning $_.Exception.Message } }
+}
+function New-UiPrompt([string]$Title,[string]$Message,[object[]]$Actions,[switch]$TextInput,[string]$InitialText='', [string]$DefaultValue='') {
+    $d=New-Object Windows.Forms.Form
+    $d.Text='LOGSEER / '+$Title; $d.StartPosition='CenterParent'; $d.FormBorderStyle='FixedDialog'; $d.MaximizeBox=$false; $d.MinimizeBox=$false
+    $d.BackColor=Ui-Color '#232c23'; $d.ForeColor=Ui-Color '#e6e5d7'; $d.Font=$script:Ui.Form.Font; $d.KeyPreview=$true
+    $descriptions=@($Actions | ForEach-Object { $_.Text+' — '+$_.Description })
+    $body=$Message+"`r`n`r`n"+($descriptions -join "`r`n")
+    $measured=[Windows.Forms.TextRenderer]::MeasureText($body,$d.Font,(New-Object Drawing.Size(660,0)),[Windows.Forms.TextFormatFlags]::WordBreak)
+    $textHeight=[Math]::Max(100,$measured.Height+12)
+    $panelHeight=[Math]::Min($textHeight,[Math]::Max(160,[Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height-220))
+    $content=New-Object Windows.Forms.Panel; $content.SetBounds(18,18,684,$panelHeight); $content.AutoScroll=$true; $d.Controls.Add($content)
+    $label=Ui-Label $body 0 0 660 $textHeight; $content.Controls.Add($label)
+    $y=18+$panelHeight+14
+    $inputBox=$null
+    if ($TextInput) {
+        $inputBox=New-Object Windows.Forms.TextBox; $inputBox.Text=$InitialText; $inputBox.BackColor=Ui-Color '#101510'; $inputBox.ForeColor=Ui-Color '#e6e5d7'; $inputBox.SetBounds(18,$y,684,28); $d.Controls.Add($inputBox); $y+=40
+    }
+    $errorLabel=Ui-Label '' 18 $y 684 38; $errorLabel.ForeColor=Ui-Color '#ff8375'; $d.Controls.Add($errorLabel)
+    $y+=42
+    $d.Tag=@{Result=$null;Input=$inputBox;Error=$errorLabel;ValidateRoot=$false}
+    $buttons=@(); $width=[int][Math]::Floor((684-10*($Actions.Count-1))/$Actions.Count)
+    for($i=0;$i -lt $Actions.Count;$i++) {
+        $action=$Actions[$i]; $button=Ui-Button $action.Text (18+($width+10)*$i) $y $width 36; $button.Tag=$action.Value
+        $button.Add_Click({
+            param($sender,$eventArgs)
+            $form=$sender.FindForm(); $value=[string]$sender.Tag
+            if ($form.Tag.ValidateRoot -and $value -eq 'START') {
+                try { $value=Resolve-InstallRoot $form.Tag.Input.Text } catch { $form.Tag.Error.Text=$_.Exception.Message; return }
+            } elseif ($value -eq 'TEXT') { $value=$form.Tag.Input.Text }
+            $form.Tag.Result=$value; $form.DialogResult='OK'
+        })
+        $d.Controls.Add($button); $buttons+=$button
+        if ($action.Value -eq $DefaultValue) { $d.AcceptButton=$button }
+        if ($action.Value -eq 'STOP' -or $action.Value -eq 'EXIT') { $d.CancelButton=$button }
+    }
+    $d.Add_KeyDown({param($sender,$e) if($e.KeyCode -eq 'Escape'){$sender.Close();$e.Handled=$true}})
+    $d.ClientSize=New-Object Drawing.Size(720,($y+54))
+    if($inputBox){$d.ActiveControl=$inputBox}
+    return @{Form=$d;Input=$inputBox;Message=$label;Buttons=$buttons;AllowExit=$false}
+}
+function Show-UiPrompt($Prompt) {
+    try {
+        $result=$Prompt.Form.ShowDialog($script:Ui.Form)
+        $value=$Prompt.Form.Tag.Result
+        if ($result -ne 'OK' -or $value -eq 'STOP') {
+            if ($Prompt.AllowExit) { return 'EXIT' }
+            $script:StopRequested=$true; throw 'STOP_BY_USER'
+        }
+        return [string]$value
+    } finally { $Prompt.Form.Dispose() }
+}
+function Resolve-InstallRoot([string]$Path) {
+    $expanded=[Environment]::ExpandEnvironmentVariables($Path.Trim().Trim('"'))
+    if ($expanded -notmatch '^[A-Za-z]:[\\/]') { throw 'Укажите абсолютный путь на локальном диске, например D:\STALKER.' }
+    if ($expanded.IndexOfAny([IO.Path]::GetInvalidPathChars()) -ge 0 -or $expanded -match '[*?]' -or $expanded.Substring(2).Contains(':')) { throw 'В пути есть недопустимые символы.' }
+    $full=[IO.Path]::GetFullPath($expanded)
+    $driveRoot=[IO.Path]::GetPathRoot($full)
+    if (-not (Test-Path -LiteralPath $driveRoot -PathType Container)) { throw "Диск $driveRoot недоступен. Выберите другой диск." }
+    if ($full.TrimEnd('\') -eq $driveRoot.TrimEnd('\')) { throw 'Выберите отдельную папку, например D:\STALKER, а не корень диска.' }
+    if (Test-Path -LiteralPath $full -PathType Leaf) { throw 'Этот путь указывает на файл. Выберите папку.' }
+    return $full.TrimEnd('\')
+}
+function Set-InstallRoot([string]$Path) {
+    $script:Root=Resolve-InstallRoot $Path
+    $script:Anomaly=[IO.Path]::Combine($script:Root,'Anomaly'); $script:Gamma=[IO.Path]::Combine($script:Root,'GAMMA')
+    $script:Downloads=[IO.Path]::Combine($script:Root,'Downloads'); $script:Work=[IO.Path]::Combine($script:Root,'Installer'); $script:State=[IO.Path]::Combine($script:Work,'state')
+    if($script:Ui){$script:Ui.PathLabel.Text="LOGSEER  //  НЕОФИЦИАЛЬНЫЙ УСТАНОВЩИК  //  $script:Root"}
+}
+function Get-InstallFreeSpace {
+    $drive=New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Root))
+    return $drive.AvailableFreeSpace
+}
+function New-InstallRootPrompt {
+    $actions=@(
+        @{Value='START';Text='Начать установку';Description='подтвердить папку ниже, создать в ней рабочие каталоги и перейти к проверке зависимостей.'},
+        @{Value='EXIT';Text='Выход';Description='закрыть установщик без создания установочных папок и запуска установки.'}
+    )
+    $prompt=New-UiPrompt 'Папка установки' "Выберите общую папку для установки. Внутри будут созданы Anomaly, GAMMA, Downloads и Installer. При повторном запуске выберите ту же папку для продолжения.`r`n`r`nПеред началом закройте другие установщики, 7-Zip, игру, GAMMA Launcher и MO2.`r`nВведите путь или нажмите «Обзор…»." $actions -TextInput -InitialText $Root
+    $prompt.AllowExit=$true; $prompt.Form.Tag.ValidateRoot=$true; $prompt.Input.Width=565
+    $browse=Ui-Button 'Обзор…' 592 $prompt.Input.Top 110 28
+    $browse.Add_Click({
+        param($sender,$eventArgs)
+        $form=$sender.FindForm(); $picker=New-Object Windows.Forms.FolderBrowserDialog
+        $picker.Description='Выберите общую папку для Anomaly, GAMMA, загрузок и состояния установки.'; $picker.ShowNewFolderButton=$false
+        if(Test-Path -LiteralPath $form.Tag.Input.Text -PathType Container){$picker.SelectedPath=$form.Tag.Input.Text}
+        try { if($picker.ShowDialog($form) -eq 'OK'){$form.Tag.Input.Text=$picker.SelectedPath;$form.Tag.Error.Text=''} } finally {$picker.Dispose()}
+    })
+    $prompt.Form.Controls.Add($browse)
+    return $prompt
+}
+function New-YesNoPrompt([string]$Question,[bool]$Default,[string]$YesAction,[string]$NoAction) {
+    $actions=@(@{Value='Y';Text='Да';Description=$YesAction},@{Value='N';Text='Нет';Description=$NoAction})
+    $value=if($Default){'Y'}else{'N'}
+    return (New-UiPrompt 'Подтверждение' ($Question+"`r`nЗакрыть окно или нажать Esc — остановить мастер.") $actions -DefaultValue $value)
+}
+function New-ContinuePrompt([string]$Message) {
+    $actions=@(
+        @{Value='OK';Text='Готово, продолжить';Description='подтвердить выполнение описанного действия и перейти к следующей проверке. Это ваше подтверждение, а не автоматическая проверка результата.'},
+        @{Value='STOP';Text='Остановить';Description='завершить мастер; ранее законченные этапы сохранятся для следующего запуска в той же папке.'}
+    )
+    return (New-UiPrompt 'Ручное действие' $Message $actions)
+}
+function New-FileChoicePrompt([string]$Title) {
+    $actions=@(
+        @{Value='2';Text='Выбрать файл…';Description='открыть Проводник и указать уже скачанный файл; путь также можно вставить в окне выбора.'},
+        @{Value='3';Text='Найти файл';Description='поискать в папке установки, рядом с EXE и в загрузках; найденный файл потребует подтверждения.'},
+        @{Value='4';Text='Нет файла';Description='перейти к выбору способа загрузки; скачивание начнётся только после отдельного согласия.'},
+        @{Value='STOP';Text='Остановить';Description='завершить мастер с сохранением ранее законченных этапов.'}
+    )
+    return (New-UiPrompt 'Источник файла' $Title $actions)
 }
 function Read-Host([string]$Prompt) {
     if (-not $script:Ui) { return (Microsoft.PowerShell.Utility\Read-Host $Prompt) }
     if ($script:StopRequested) { throw 'Установка остановлена пользователем.' }
-    $d=New-Object System.Windows.Forms.Form; $d.Text='LOGSEER / Запрос подтверждения'; $d.StartPosition='CenterParent'; $d.ClientSize=New-Object System.Drawing.Size(680,240); $d.BackColor=(Ui-Color '#232c23'); $d.ForeColor=(Ui-Color '#e6e5d7'); $d.Font=$script:Ui.Form.Font; $d.FormBorderStyle='FixedDialog'; $d.MaximizeBox=$false; $d.MinimizeBox=$false
-    $l=Ui-Label $Prompt 18 18 644 90; $d.Controls.Add($l)
-    if ($Prompt -like 'Есть ли у тебя*') { $l.Text += "`r`n1 — путь   2 — Проводник   3 — поиск   4 — загрузка   0 — выход`r`nEnter — поиск" }
-    $inputBox=New-Object System.Windows.Forms.TextBox; $inputBox.SetBounds(18,115,644,28); $inputBox.BackColor=(Ui-Color '#101510'); $inputBox.ForeColor=(Ui-Color '#e6e5d7'); $d.Controls.Add($inputBox)
-    $ok=Ui-Button 'Продолжить' 365 175 140; $ok.DialogResult='OK'; $d.Controls.Add($ok); $d.AcceptButton=$ok
-    $cancel=Ui-Button 'Остановить' 515 175 145; $cancel.DialogResult='Cancel'; $d.Controls.Add($cancel); $d.CancelButton=$cancel
-    if ($Prompt -match '\[(Y/n|y/N)\]$') {
-        $yes=Ui-Button 'Да' 18 175 90; $yes.DialogResult='Yes'; $d.Controls.Add($yes)
-        $no=Ui-Button 'Нет' 115 175 90; $no.DialogResult='No'; $d.Controls.Add($no)
-    }
-    if ($Prompt -like 'Есть ли у тебя*') {
-        $labels=@('1  Путь','2  Проводник','3  Поиск','4  Загрузка')
-        for($i=0;$i -lt 4;$i++) { $choiceButton=Ui-Button $labels[$i] (18+160*$i) 145 150 27; $choiceButton.Tag=[string]($i+1); $choiceButton.Add_Click({ param($sender,$eventArgs) $dialogForm=$sender.FindForm(); $dialogForm.Tag=$sender.Tag; $dialogForm.DialogResult='OK' }); $d.Controls.Add($choiceButton) }
-    }
-    $d.ActiveControl=$inputBox
-    try { $result=$d.ShowDialog($script:Ui.Form); if ($result -eq 'Yes') { $answer='Y' } elseif ($result -eq 'No') { $answer='N' } elseif ($result -eq 'OK') { if ($null -ne $d.Tag) { $answer=[string]$d.Tag } else { $answer=$inputBox.Text } } else { $script:StopRequested=$true; throw 'STOP_BY_USER' }; Write-Host "$Prompt => $answer" -ForegroundColor DarkGray; return $answer } finally { $d.Dispose() }
+    if($Prompt -like 'Есть ли у тебя*'){return (Show-UiPrompt (New-FileChoicePrompt $Prompt))}
+    $actions=@(@{Value='TEXT';Text='Применить';Description='использовать введённый путь.'},@{Value='STOP';Text='Остановить';Description='завершить мастер, сохранив ранее законченные этапы.'})
+    return (Show-UiPrompt (New-UiPrompt 'Введите путь' $Prompt $actions -TextInput))
 }
 function Write-Progress {
     param([int]$Id,[int]$ParentId,[string]$Activity,[string]$Status,[int]$PercentComplete=-1,[switch]$Completed)
@@ -396,6 +475,7 @@ function Continue-Step([string]$Message) {
     Log $Message Yellow
     Begin-Operation 'Ожидание ручного действия'
     Log 'Ожидание ручного действия. Процент этой операции недоступен.' Yellow
+    if ($script:Ui) { $null=Show-UiPrompt (New-ContinuePrompt $Message); return }
     if ((Read-Host "$Message`r`nПосле выполнения введи OK (или любое другое значение для остановки)") -ne 'OK') { throw 'Установка остановлена. Повтори запуск этого же файла для продолжения.' }
 }
 function Pick-File([string]$Title, [string]$Filter) {
@@ -419,7 +499,8 @@ function Find-Archive([string[]]$Patterns) {
         $value = $reg.'{374DE290-123F-4565-9164-39C4925E467B}'
         if ($value) { $knownDownloads = [Environment]::ExpandEnvironmentVariables([string]$value) }
     } catch { Log "Не удалось прочитать расположение системной папки Downloads: $($_.Exception.Message)" DarkGray }
-    $dirs = @($Downloads, $PortableHome, $PSScriptRoot, (Get-Location).Path, $Root, 'A:\Downloads', 'A:\', $knownDownloads, (Join-Path $env:USERPROFILE 'Downloads')) | Where-Object { $_ } | Select-Object -Unique
+    $volumeRoot=[IO.Path]::GetPathRoot($Root)
+    $dirs = @($Downloads, $PortableHome, $PSScriptRoot, (Get-Location).Path, $Root, ([IO.Path]::Combine($volumeRoot,'Downloads')), $volumeRoot, $knownDownloads, (Join-Path $env:USERPROFILE 'Downloads')) | Where-Object { $_ } | Select-Object -Unique
     Log "Маски поиска: $($Patterns -join ', ')"
     Log 'Поиск без рекурсии; приоритет каталогов сверху вниз, внутри каталога - самый свежий файл.'
     foreach ($dir in $dirs) { Log "  Каталог поиска: $dir" DarkGray }
@@ -492,7 +573,13 @@ function Download-ModDB([string]$Target) {
     Fetch $url $Target $CoopStart
 }
 # Every file acquisition goes through a human decision, unless explicitly supplied by parameter.
-function Ask-YesNo([string]$Question, [bool]$Default = $false) {
+function Ask-YesNo([string]$Question, [bool]$Default = $false, [string]$YesAction='выполнить действие, описанное в вопросе.', [string]$NoAction='отказаться от этого действия.') {
+    if ($script:Ui) {
+        if ($script:StopRequested) { throw 'STOP_BY_USER' }
+        $answer=Show-UiPrompt (New-YesNoPrompt $Question $Default $YesAction $NoAction)
+        Log "Ответ: $answer" DarkGray
+        return ($answer -eq 'Y')
+    }
     $hint = if ($Default) { 'Y/n' } else { 'y/N' }
     while ($true) {
         $answer = (Read-Host "$Question [$hint]").Trim().ToLowerInvariant()
@@ -535,7 +622,7 @@ function Select-LocalFile([string]$Title,[string]$Provided,[string[]]$Patterns,[
             if ($candidate) {
                 if ([IO.Path]::GetExtension($candidate) -notin $Extensions) { throw "Неподходящий тип файла: $candidate" }
                 File-Details $candidate
-                if (Ask-YesNo "Использовать именно этот файл без скачивания: $candidate" $true) { return $candidate }
+                if (Ask-YesNo "Использовать именно этот файл без скачивания: $candidate" $true -YesAction 'использовать указанный локальный файл без скачивания.' -NoAction 'вернуться к выбору файла.') { return $candidate }
             }
         } catch {
             if ($script:StopRequested -or $_.Exception.Message -eq 'STOP_BY_USER') { throw 'Установка остановлена пользователем.' }
@@ -549,16 +636,16 @@ function Get-RemoteArchive([string]$Provided,[string[]]$Pattern,[string]$Name,[s
     if ($found) { Log 'Использую локальный архив, скачивание не требуется.' Green; return $found }
     $target = Join-Path $Downloads $Name
     Log "Источник загрузки: $Page | назначение: $target"
-    if (Ask-YesNo "Попробовать автоматическую загрузку $Name" $false) {
+    if (Ask-YesNo "Попробовать автоматическую загрузку $Name" $false -YesAction 'начать автоматическую загрузку указанного архива.' -NoAction 'перейти к ручному получению архива с официального источника.') {
         try {
             if (Test-Path -LiteralPath $target) {
-                if (-not (Ask-YesNo "Файл $target уже существует. Разрешить заменить его новой загрузкой" $false)) { throw 'Замена существующего файла отменена.' }
+                if (-not (Ask-YesNo "Файл $target уже существует. Разрешить заменить его новой загрузкой" $false -YesAction 'заменить существующий файл новой загрузкой.' -NoAction 'отказаться от замены и перейти к ручному получению архива.')) { throw 'Замена существующего файла отменена.' }
             }
             if ($Kind -eq 'MediaFire') { Download-MediaFire $Page $target } else { Download-ModDB $target }
             return $target
         } catch { Log "Автоматическая загрузка недоступна: $($_.Exception.Message)" Yellow }
     }
-    if (Ask-YesNo "Открыть официальную страницу в браузере: $Page" $true) { Start-Process $Page }
+    if (Ask-YesNo "Открыть официальную страницу в браузере: $Page" $true -YesAction 'открыть указанный официальный источник в браузере.' -NoAction 'не открывать браузер; далее потребуется выбрать архив вручную.') { Start-Process $Page }
     if ($Name -eq 'GAMMA_RC3.7z') { Log "Официальное альтернативное зеркало: $GammaMirror" }
     Continue-Step "Скачай $Name в удобную папку, затем укажи файл. Повторно скачивать не требуется."
     $found = Select-LocalFile $Title '' $Pattern 'Archives (*.7z;*.zip)|*.7z;*.zip' $extensions
@@ -570,8 +657,8 @@ function Get-LocalOrDownloadMS([string]$Title,[string]$Provided,[string]$Name,[s
     if ($file) { return $file }
     $target = Join-Path $Downloads $Name
     Log "Источник: $Url | назначение: $target"
-    if (-not (Ask-YesNo "Скачать $Title с Microsoft" $true)) { throw "Не выбран обязательный установщик: $Title" }
-    if ((Test-Path -LiteralPath $target) -and -not (Ask-YesNo "Заменить существующий $target" $false)) { throw 'Загрузка отменена; выбери существующий файл при повторном запуске.' }
+    if (-not (Ask-YesNo "Скачать $Title с Microsoft" $true -YesAction 'скачать указанный установщик с Microsoft.' -NoAction 'остановить мастер: обязательный установщик не выбран.')) { throw "Не выбран обязательный установщик: $Title" }
+    if ((Test-Path -LiteralPath $target) -and -not (Ask-YesNo "Заменить существующий $target" $false -YesAction 'заново скачать установщик, заменив указанный файл.' -NoAction 'остановить загрузку; имеющийся файл останется на месте.')) { throw 'Загрузка отменена; выбери существующий файл при повторном запуске.' }
     Fetch $Url $target
     return $target
 }
@@ -753,14 +840,14 @@ function Initialize-Anomaly([string]$Exe,[string]$Directory) {
     if ($running.Count) { throw "Сначала закрой игру и лаунчер: $($running.ProcessName -join ', ')" }
     $hadMarker=IsDone 'anomaly-init'
     if ($before.Valid -and $hadMarker) { Log 'Старый маркер подтверждён конфигурацией и игровым журналом.' Green; return }
-    if ($before.Valid -and (Ask-YesNo 'Конфигурация и журнал уже есть. Подтверждаешь, что эта копия Anomaly ранее доходила до главного меню и была закрыта' $true)) { Done 'anomaly-init'; return }
+    if ($before.Valid -and (Ask-YesNo 'Конфигурация и журнал уже есть. Подтверждаешь, что эта копия Anomaly ранее доходила до главного меню и была закрыта' $true -YesAction 'принять ваше подтверждение и пропустить первичную инициализацию Anomaly.' -NoAction 'запустить первичную инициализацию этой копии Anomaly.')) { Done 'anomaly-init'; return }
     if (IsDone 'coop-installed') { throw 'Есть маркер установленного кооператива. Не запускаю модифицированную игру как чистую Anomaly; проверь пути/конфигурацию вручную.' }
     $script:WatchGameDir=$Directory; $script:SeenEngine=@{}; $script:SeenLauncher=@{}; $script:InitWatch=$true
     $started=Get-Date
     try {
         Open-App $Exe
         while ($true) {
-            Continue-Step 'В Anomaly Launcher выбери DX11, нажми Play, дождись главного меню, закрой игру и лаунчер. Новую игру не создавай. Затем подтверди OK.'
+            Continue-Step 'В Anomaly Launcher выбери DX11, нажми Play, дождись главного меню, закрой игру и лаунчер. Новую игру не создавай. Затем нажми «Готово, продолжить».'
             $active=@(Get-GameProcesses $Directory)
             if ($active.Count) { Log "Ещё работают: $($active.ProcessName -join ', ')" Yellow; continue }
             $after=Get-InitEvidence $Directory
@@ -769,7 +856,7 @@ function Initialize-Anomaly([string]$Exe,[string]$Directory) {
             Show-AnomalyRegistry
             if ($after.Valid -and $freshLog) { Log 'Первичная инициализация подтверждена файловыми признаками и закрытием процессов; достижение меню подтверждено пользователем.' Green; Done 'anomaly-init'; return }
             Log 'Нет свежего журнала или корректной конфигурации. Маркер не записан.' Yellow
-            if (-not (Ask-YesNo 'Запустить Anomaly ещё раз для первичной инициализации' $true)) { throw 'Первичная инициализация не подтверждена.' }
+            if (-not (Ask-YesNo 'Запустить Anomaly ещё раз для первичной инициализации' $true -YesAction 'повторно открыть Anomaly Launcher для первичной инициализации.' -NoAction 'остановить мастер, сохранив ранее законченные этапы.')) { throw 'Первичная инициализация не подтверждена.' }
             $started=Get-Date; Open-App $Exe
         }
     } finally { $script:InitWatch=$false }
@@ -790,10 +877,19 @@ if ($GuiOnly) {
     if ($script:Music) { $script:Music.Close() }
     return
 }
+Initialize-UI -DeferArt
+$selectedRoot=Show-UiPrompt (New-InstallRootPrompt)
+if ($selectedRoot -eq 'EXIT') {
+    $script:UiFinished=$true
+    $script:UiTimer.Stop(); $script:UiTimer.Dispose()
+    if($script:Music){$script:Music.Close()}
+    $script:Ui.Form.Dispose()
+    return
+}
+Set-InstallRoot $selectedRoot
 $success=$false
 $lockHandle=$null
 try {
-    if (-not (Test-Path 'A:\' -PathType Container)) { throw 'Диск A: не найден.' }
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Требуется Windows x64.' }
     if (-not [Environment]::Is64BitProcess) { throw 'Запусти 64-битный Windows PowerShell, а не x86.' }
     foreach ($dir in @($Root,$Anomaly,$Gamma,$Downloads,$Work,$State)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
@@ -804,25 +900,24 @@ try {
     Start-Transcript -Path $LogFile | Out-Null
     $script:TranscriptStarted = $true
     if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') { throw 'Запусти Windows PowerShell с параметром -STA для GUI.' }
-    Initialize-UI
+    Ui-LoadArt
     Say 'STALKER GAMMA + xrRazom | установщик v1.4'
     Log "Журнал консоли: $LogFile"
     Log "PowerShell: $($PSVersionTable.PSVersion) | PID: $PID | пользователь: $env:USERNAME"
     Log "Корень: $Root | Anomaly: $Anomaly | GAMMA: $Gamma"
     Log "Загрузки: $Downloads | рабочие файлы: $Work | маркеры: $State"
-    Log ('Свободное место на A: {0:N1} GiB' -f ((Get-PSDrive A).Free / 1GB))
+    Log ('Свободное место на диске назначения: {0:N1} GiB' -f ((Get-InstallFreeSpace) / 1GB))
     Log 'Общий процент = завершённые этапы / 6, не процент байтов и не прогноз времени.'
     Log 'Без бэкапов, игровых тестов, отключения антивируса и автоперезагрузки.'
     Log 'Найденные маркеры предыдущих запусков (игровые этапы сохраняются):'
     Get-ChildItem -LiteralPath $State -File | ForEach-Object { Log "  $($_.Name) | $($_.LastWriteTime)" }
     Log 'Вопросы появляются только для незавершённых этапов. Зависимости проверяются заново.'
-    if (-not (Ask-YesNo 'Продолжить установку в A:\STALKER? Предыдущий установщик, 7-Zip, игра и MO2 должны быть закрыты' $true)) { throw 'Остановлено пользователем.' }
-    if (((Get-PSDrive A).Free / 1GB) -lt 150 -and -not (Test-Path (Join-Path $State 'gamma-installed'))) { if (-not (Ask-YesNo 'Свободно менее 150 GiB. Если часть уже распакована, этого может хватить. Продолжить' $false)) { throw 'Недостаточно места или отменено пользователем.' } }
+    if (((Get-InstallFreeSpace) / 1GB) -lt 150 -and -not (Test-Path (Join-Path $State 'gamma-installed'))) { if (-not (Ask-YesNo 'Свободно менее 150 GiB. Если часть уже распакована, этого может хватить. Продолжить' $false -YesAction 'продолжить установку на выбранном диске с текущим свободным местом.' -NoAction 'остановить установку до освобождения места или выбора другой папки.')) { throw 'Недостаточно места или отменено пользователем.' } }
     Begin-Stage 1 'Зависимости: проверка фактического состояния'
     Begin-Operation 'Поиск 7-Zip'
     if ($SevenZipExe) { $script:SevenZip = Resolve-Archive $SevenZipExe } else { $script:SevenZip = Find-7Zip }
     if (-not $script:SevenZip) {
-        if (Ask-YesNo '7-Zip не найден. Есть установленный или portable 7z.exe в другой папке' $false) {
+        if (Ask-YesNo '7-Zip не найден. Есть установленный или portable 7z.exe в другой папке' $false -YesAction 'перейти к выбору уже установленного 7z.exe.' -NoAction 'перейти к выбору или установке 7-Zip.') {
             $script:SevenZip = Select-LocalFile 'исполняемый файл 7z.exe (не установщик)' '' @('7z.exe') 'EXE (*.exe)|*.exe' @('.exe')
         }
     }
@@ -830,16 +925,16 @@ try {
     if (-not $script:SevenZip) {
         $setup = Select-LocalFile 'установщик 7-Zip x64' '' @('7z*-x64.exe','7z*-x64.msi') 'Installers (*.exe;*.msi)|*.exe;*.msi' @('.exe','.msi')
         if ($setup) {
-            if (-not (Ask-YesNo "Запустить выбранный тобой доверенный установщик: $setup" $false)) { throw 'Установка 7-Zip отменена.' }
+            if (-not (Ask-YesNo "Запустить выбранный тобой доверенный установщик: $setup" $false -YesAction 'запустить выбранный установщик 7-Zip; Windows может запросить права администратора.' -NoAction 'остановить мастер без запуска установщика.')) { throw 'Установка 7-Zip отменена.' }
             if ($setup.EndsWith('.msi',[StringComparison]::OrdinalIgnoreCase)) { Run-Elevated "$env:SystemRoot\System32\msiexec.exe" ('/i "{0}"' -f $setup) }
             else { Run-Elevated $setup '/S' }
-        } elseif ((Get-Command winget.exe -ErrorAction SilentlyContinue) -and (Ask-YesNo 'Установить 7-Zip через winget (7zip.7zip)' $true)) {
+        } elseif ((Get-Command winget.exe -ErrorAction SilentlyContinue) -and (Ask-YesNo 'Установить 7-Zip через winget (7zip.7zip)' $true -YesAction 'установить 7-Zip из указанного пакета WinGet.' -NoAction 'перейти к ручной установке 7-Zip.')) {
             Begin-Operation 'Установка 7-Zip через winget'
             Log 'Источник пакета: winget / 7zip.7zip; точный URL и путь установки определяет winget.'
             $code = Invoke-NativeProgress 'winget.exe' @('install','--id','7zip.7zip','--exact','--source','winget','--silent','--accept-package-agreements','--accept-source-agreements')
             if ($code -ne 0) { Log "winget вернул $code; проверю наличие 7-Zip." Yellow }
         } else {
-            if (Ask-YesNo 'Открыть https://www.7-zip.org/ для ручной установки' $true) { Start-Process 'https://www.7-zip.org/' }
+            if (Ask-YesNo 'Открыть https://www.7-zip.org/ для ручной установки' $true -YesAction 'открыть официальный сайт 7-Zip в браузере.' -NoAction 'не открывать браузер; далее потребуется подтвердить ручную установку 7-Zip.') { Start-Process 'https://www.7-zip.org/' }
             Continue-Step 'Установи 7-Zip x64.'
         }
         $script:SevenZip = Find-7Zip
@@ -855,7 +950,7 @@ try {
             Log 'Наличие не означает, что версия самая свежая; обновление автоматически не выполняется.' DarkGray
             Done 'vc-runtime'
         } else {
-            if (-not (Ask-YesNo 'Visual C++ x64 не подтверждён. Установить/восстановить необходимый runtime' $true)) { throw 'Не подтверждён Visual C++ x64.' }
+            if (-not (Ask-YesNo 'Visual C++ x64 не подтверждён. Установить/восстановить необходимый runtime' $true -YesAction 'выбрать или скачать Visual C++ x64 и запустить установку/восстановление.' -NoAction 'остановить мастер: Visual C++ x64 не подтверждён.')) { throw 'Не подтверждён Visual C++ x64.' }
             Install-MS 'https://aka.ms/vc14/vc_redist.x64.exe' 'vc_redist.x64.exe' '/install /quiet /norestart' @(0,3010,1638)
             if (-not (Test-VcRuntime)) { throw 'Visual C++ после установки не подтверждён. Проверь версию или перезагрузи ПК вручную при необходимости.' }
             Done 'vc-runtime'
@@ -864,7 +959,7 @@ try {
             Log 'Типовые legacy DLL DirectX June 2010 найдены. Загрузка и установка пропущены.' Green
             Done 'directx-runtime'
         } else {
-            if (-not (Ask-YesNo 'Не все проверяемые legacy DLL DirectX найдены. Установить офлайн-пакет June 2010' $true)) { throw 'Не подтверждены библиотеки DirectX.' }
+            if (-not (Ask-YesNo 'Не все проверяемые legacy DLL DirectX найдены. Установить офлайн-пакет June 2010' $true -YesAction 'выбрать или скачать офлайн-пакет DirectX June 2010 и установить необходимые библиотеки.' -NoAction 'остановить мастер: библиотеки DirectX не подтверждены.')) { throw 'Не подтверждены библиотеки DirectX.' }
             Install-DirectXOffline
             if (-not (Test-DirectXRuntime)) { throw 'Не все проверяемые legacy DLL обнаружены после установки. Проверь журналы DXSETUP и необходимость перезагрузки.' }
             Done 'directx-runtime'
@@ -875,13 +970,13 @@ try {
         if (-not $net -or $net.Install -ne 1) {
             $build = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuildNumber
             Log ".NET Framework 3.5 не обнаружен; номер сборки Windows: $build" Yellow
-            if (-not (Ask-YesNo 'Установить .NET Framework 3.5' $true)) { throw 'Установка .NET 3.5 отменена.' }
+            if (-not (Ask-YesNo 'Установить .NET Framework 3.5' $true -YesAction 'перейти к выбору способа установки .NET Framework 3.5.' -NoAction 'остановить мастер без установки .NET.')) { throw 'Установка .NET 3.5 отменена.' }
             if ($build -ge 28000) {
                 $netSetup = Select-LocalFile 'офлайн-установщик .NET Framework 3.5 для твоей версии Windows' '' @('*dotnet*3.5*.exe','*netfx*3*.exe') 'EXE (*.exe)|*.exe' @('.exe')
                 if ($netSetup) {
                     $sig = Get-AuthenticodeSignature -FilePath $netSetup
                     if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft') { throw "Недействительная подпись Microsoft: $netSetup" }
-                    if (-not (Ask-YesNo "Запустить подходящий для твоей сборки Windows установщик $netSetup" $true)) { throw 'Установка .NET отменена.' }
+                    if (-not (Ask-YesNo "Запустить подходящий для твоей сборки Windows установщик $netSetup" $true -YesAction 'запустить выбранный установщик .NET; Windows может запросить права администратора.' -NoAction 'остановить мастер без запуска установщика.')) { throw 'Установка .NET отменена.' }
                     Open-App $netSetup
                     Continue-Step 'Заверши установку .NET 3.5 в открывшемся окне.'
                 } else {
@@ -890,7 +985,7 @@ try {
                     Continue-Step 'Установи .NET Framework 3.5 для своей версии Windows по инструкции Microsoft.'
                 }
             } else {
-                if (Ask-YesNo 'Есть установочный носитель Windows той же версии (папка sources\sxs)' $false) {
+                if (Ask-YesNo 'Есть установочный носитель Windows той же версии (папка sources\sxs)' $false -YesAction 'запросить путь к sources\sxs и установить .NET из этого источника.' -NoAction 'установить .NET через стандартный механизм Windows без локального источника.') {
                     $src = (Read-Host 'Полный путь к sources\sxs').Trim().Trim('"')
                     if (-not (Test-Path -LiteralPath $src -PathType Container)) { throw "Не найдена папка: $src" }
                     Run-Elevated "$env:SystemRoot\System32\dism.exe" ('/Online /Enable-Feature /FeatureName:NetFx3 /All /NoRestart /LimitAccess /Source:"{0}"' -f $src)
@@ -907,13 +1002,13 @@ try {
         $reuse = $false
         if ((Test-Path -LiteralPath (Join-Path $Anomaly 'AnomalyLauncher.exe')) -and (Test-Path -LiteralPath (Join-Path $Anomaly 'db')) -and (Test-Path -LiteralPath (Join-Path $Anomaly 'bin'))) {
             Log "Найдены признаки распакованной игры: $Anomaly" Green
-            $reuse = Ask-YesNo 'Это полностью распакованная чистая Anomaly 1.5.3 (не частичная распаковка)? Использовать её без повторной распаковки' $false
+            $reuse = Ask-YesNo 'Это полностью распакованная чистая Anomaly 1.5.3 (не частичная распаковка)? Использовать её без повторной распаковки' $false -YesAction 'использовать существующую Anomaly без повторной распаковки.' -NoAction 'выбрать архив и перейти к распаковке Anomaly; непустая папка потребует отдельного подтверждения.'
         }
         if (-not $reuse) {
             $AnomalyArchive = Select-LocalFile 'архив Anomaly 1.5.3' $AnomalyArchive @('*Anomaly*1.5.3*.7z','*Anomaly*1.5.3*.zip','*Anomaly*1.5.3*.rar') 'Archives (*.7z;*.zip;*.rar)|*.7z;*.zip;*.rar' @('.7z','.zip','.rar')
             if (-not $AnomalyArchive) {
                 $page = 'https://www.moddb.com/mods/stalker-anomaly/downloads/stalker-anomaly-153'
-                if (Ask-YesNo "Архива нет. Открыть официальный источник $page" $true) { Start-Process $page }
+                if (Ask-YesNo "Архива нет. Открыть официальный источник $page" $true -YesAction 'открыть официальный источник Anomaly в браузере.' -NoAction 'не открывать браузер; затем вручную укажите уже полученный архив.') { Start-Process $page }
                 Continue-Step 'Скачай Anomaly 1.5.3 или укажи уже имеющийся файл.'
                 $AnomalyArchive = Select-LocalFile 'архив Anomaly 1.5.3' '' @('*Anomaly*1.5.3*.7z','*Anomaly*1.5.3*.zip','*Anomaly*1.5.3*.rar') 'Archives (*.7z;*.zip;*.rar)|*.7z;*.zip;*.rar' @('.7z','.zip','.rar')
                 if (-not $AnomalyArchive) { throw 'Архив Anomaly не выбран.' }
@@ -936,7 +1031,7 @@ try {
     if (-not (IsDone 'gamma-extract')) {
         $reuseGamma = $false
         if ((Test-Path -LiteralPath (Join-Path $Gamma 'ModOrganizer.exe')) -and (Test-Path -LiteralPath (Join-Path $Gamma ".Grok's Modpack Installer"))) {
-            $reuseGamma = Ask-YesNo 'В целевой папке найдены MO2 и каталог лаунчера. GAMMA RC3 уже полностью распакован? Использовать без повторной распаковки' $false
+            $reuseGamma = Ask-YesNo 'В целевой папке найдены MO2 и каталог лаунчера. GAMMA RC3 уже полностью распакован? Использовать без повторной распаковки' $false -YesAction 'использовать уже распакованную GAMMA без повторной распаковки.' -NoAction 'выбрать архив и перейти к распаковке GAMMA; непустая папка потребует отдельного подтверждения.'
         }
         if (-not $reuseGamma) {
         $GammaArchive = Get-RemoteArchive $GammaArchive '*GAMMA*RC3*.7z' 'GAMMA_RC3.7z' $GammaPage 'MediaFire' 'Выбери GAMMA RC3.7z'
@@ -952,13 +1047,12 @@ try {
     Finish-Stage
     Begin-Stage 5 'Установка модпака через GAMMA Launcher'
     if (-not (IsDone 'gamma-installed')) {
-        if (Ask-YesNo 'GAMMA уже полностью установлена в A:\STALKER\GAMMA и MO2 настроен на эту Anomaly? Пропустить установку модпака' $false) {
+        if (Ask-YesNo "GAMMA уже полностью установлена в $Gamma и MO2 настроен на эту Anomaly? Пропустить установку модпака" $false -YesAction 'использовать существующую GAMMA без запуска её установки/обновления.' -NoAction 'открыть GAMMA Launcher для установки модпака.') {
             Log 'Установка GAMMA подтверждена пользователем; обновление не запускается.' Green
         } else {
         Open-App $GammaLauncher
         Write-Host 'В лаунчере должна быть версия 8.6 (или актуальная по официальной инструкции).'
-        $answer = Read-Host 'Если нужна версия 8.6, введи UPDATE; иначе Enter'
-        if ($answer -eq 'UPDATE') {
+        if (Ask-YesNo 'Обновить GAMMA Launcher до версии 8.6?' $false -YesAction 'после закрытия лаунчера выбрать или скачать архив 8.6, распаковать и открыть обновлённый лаунчер.' -NoAction 'оставить текущий лаунчер и перейти к его настройке.') {
             Continue-Step 'Закрой GAMMA Launcher и MO2.'
             $update = Get-RemoteArchive $LauncherArchive '*Launcher*v8.6*.7z' 'G.A.M.M.A._Launcher_v8.6.7z' $LauncherPage 'MediaFire' 'Выбери GAMMA Launcher 8.6'
             Extract $update $GammaInstallerDir
@@ -973,7 +1067,7 @@ try {
     Finish-Stage
     Begin-Stage 6 'xrRazom 1.5 Slim: загрузка, движок, активация в MO2'
     if (-not (IsDone 'coop-installed')) {
-        if (-not (Ask-YesNo 'Установить xrRazom 1.5 Slim поверх GAMMA? Движок будет заменён без бэкапа' $true)) { throw 'Кооператив не установлен; предыдущие этапы сохранены.' }
+        if (-not (Ask-YesNo 'Установить xrRazom 1.5 Slim поверх GAMMA? Движок будет заменён без бэкапа' $true -YesAction 'выбрать архив xrRazom и заменить движок; отдельного бэкапа не будет.' -NoAction 'остановить мастер без установки кооператива; предыдущие этапы сохранятся.')) { throw 'Кооператив не установлен; предыдущие этапы сохранены.' }
         $CoopArchive = Get-RemoteArchive $CoopArchive 'xrRazom-1.5-Slim*.zip' 'xrRazom-1.5-Slim.zip' $CoopPage 'ModDB' 'Выбери xrRazom-1.5-Slim.zip'
         # Published size/MD5 identify the exact v1.5 release; this is integrity, not a game test.
         Begin-Operation 'Проверка целостности xrRazom (MD5)'

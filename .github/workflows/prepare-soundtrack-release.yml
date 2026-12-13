@@ -1,4 +1,4 @@
-name: Prepare v1.4.1 soundtrack release
+name: Prepare v1.4.2 soundtrack release
 on:
   workflow_dispatch:
 permissions:
@@ -14,9 +14,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view v1.4.1 --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets; then
+          if gh release view v1.4.2 --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets; then
             echo "Release already exists; leaving it unchanged."
             exit 0
           fi
-          gh release create v1.4.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease --title "LogSeer GAMMA Installer v1.4.1 Soundtrack Edition" --notes "Windows x64 portable installer. Attach the locally verified soundtrack EXE and SHA256 before publishing. The publisher must have audio redistribution rights. Full game installation is not tested."
-          gh release view v1.4.1 --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease
+          gh release create v1.4.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease --title "LogSeer GAMMA Installer v1.4.2 Soundtrack Edition" --notes "Windows x64 portable installer. Attach the locally verified soundtrack EXE and SHA256 before publishing. The publisher must have audio redistribution rights. Full game installation is not tested."
+          gh release view v1.4.2 --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease

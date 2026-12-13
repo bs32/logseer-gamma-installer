@@ -13,7 +13,7 @@ $null=[Management.Automation.Language.Parser]::ParseFile($source,[ref]$tokens,[r
 if ($errors.Count) { throw ($errors | Out-String) }
 $compiler = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
 if (-not (Test-Path $compiler)) { throw 'Run this build with Windows PowerShell 5.1 x64 (.NET Framework compiler required).' }
-$output = 'dist\LogSeer-GAMMA-Installer-v1.4.1-portable-x64.exe'
+$output = 'dist\LogSeer-GAMMA-Installer-v1.4.2-portable-x64.exe'
 $hash=(File-Sha256 $source)
 [IO.File]::WriteAllText((Join-Path $root 'build\payload.sha256'),$hash,[Text.Encoding]::ASCII)
 $arguments=@('/nologo','/target:winexe','/platform:x64','/optimize+','/define:GAMMA',('/out:'+$output),'/reference:System.Windows.Forms.dll',('/resource:'+$source+',payload'),'/resource:build\payload.sha256,payload.sha256')
@@ -21,7 +21,7 @@ if ($MusicPath) {
     $music=Get-Item -LiteralPath $MusicPath
     if ($music.Length -eq 0 -or $music.Length -gt 100MB) { throw 'Music must contain 1 byte to 100 MiB.' }
     [IO.File]::WriteAllText((Join-Path $root 'build\music.sha256'),(File-Sha256 $music.FullName),[Text.Encoding]::ASCII)
-    $output='dist\LogSeer-GAMMA-Installer-v1.4.1-music-x64.exe'
+    $output='dist\LogSeer-GAMMA-Installer-v1.4.2-music-x64.exe'
     $arguments[5]='/out:'+$output
     $arguments+=@(('/resource:'+$music.FullName+',music'),'/resource:build\music.sha256,music.sha256')
 }

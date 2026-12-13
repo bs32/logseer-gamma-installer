@@ -6,9 +6,9 @@ param(
 )
 $ErrorActionPreference='Stop'
 if (-not $RedistributionRightsConfirmed) { throw 'Publisher must confirm audio redistribution rights with -RedistributionRightsConfirmed.' }
-$repo='bs32/logseer-gamma-installer'; $tag='v1.4.1'
+$repo='bs32/logseer-gamma-installer'; $tag='v1.4.2'
 $exe=Get-Item -LiteralPath $ExePath
-if ($exe.Name -ne 'LogSeer-GAMMA-Installer-v1.4.1-music-x64.exe') { throw 'Unexpected asset name.' }
+if ($exe.Name -ne 'LogSeer-GAMMA-Installer-v1.4.2-music-x64.exe') { throw 'Unexpected asset name.' }
 $notes=Get-Item -LiteralPath $NotesPath
 $sha=[Security.Cryptography.SHA256]::Create()
 try { $hash=[BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($exe.FullName))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
@@ -35,9 +35,9 @@ if ($LASTEXITCODE -eq 0) {
     if ($meta.assets.Count -gt 0) { throw 'Draft already contains assets; inspect before replacing anything.' }
     & $gh release upload $tag $exe.FullName $sum --repo $repo
     if ($LASTEXITCODE -ne 0) { throw 'Asset upload failed; draft remains unpublished.' }
-    & $gh release edit $tag --repo $repo --target $head --draft=false --prerelease --title 'LogSeer GAMMA Installer v1.4.1 Soundtrack Edition' --notes-file $notes.FullName
+    & $gh release edit $tag --repo $repo --target $head --draft=false --prerelease --title 'LogSeer GAMMA Installer v1.4.2 Soundtrack Edition' --notes-file $notes.FullName
 } else {
-    & $gh release create $tag $exe.FullName $sum --repo $repo --target $head --prerelease --title 'LogSeer GAMMA Installer v1.4.1 Soundtrack Edition' --notes-file $notes.FullName
+    & $gh release create $tag $exe.FullName $sum --repo $repo --target $head --prerelease --title 'LogSeer GAMMA Installer v1.4.2 Soundtrack Edition' --notes-file $notes.FullName
 }
 if ($LASTEXITCODE -ne 0) { throw 'Release publication failed.' }
 & $gh release view $tag --repo $repo --json url,isDraft,isPrerelease,assets
