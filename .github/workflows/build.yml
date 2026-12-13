@@ -1,7 +1,7 @@
 name: Windows portable installer
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/v1.4.0']
     tags: ['v*']
   workflow_dispatch:
 permissions:
@@ -9,6 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Validate PowerShell syntax
@@ -21,10 +22,15 @@ jobs:
         shell: cmd
         run: tools\build.cmd
       - name: Verify executable (no game installation)
+        timeout-minutes: 2
         shell: powershell
         run: |
           $exe = (Resolve-Path 'dist/LogSeer-GAMMA-Installer-v1.4-portable-x64.exe').Path
-          $p = Start-Process $exe -ArgumentList '--self-check' -Wait -PassThru
+          $p = Start-Process -FilePath $exe -ArgumentList '--self-check' -PassThru
+          if (-not $p.WaitForExit(30000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw 'EXE self-check timed out after 30 seconds'
+          }
           if ($p.ExitCode -ne 0) { throw "EXE self-check: $($p.ExitCode)" }
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $(Split-Path $exe -Leaf)" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
@@ -34,7 +40,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release/v1.4.0'
     needs: build
     runs-on: windows-latest
     permissions:
@@ -49,5 +55,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist -File | ForEach-Object FullName) --repo $env:GITHUB_REPOSITORY --verify-tag --title "LogSeer GAMMA Installer $env:GITHUB_REF_NAME" --notes "Unofficial Windows x64 portable installer. Requires built-in Windows PowerShell 5.1. No game files or music bundled."
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'v1.4.0' }
+          $assets = @(Get-ChildItem dist -File | ForEach-Object FullName)
+          if ($assets.Count -ne 2) { throw 'Expected EXE and SHA256SUMS.txt' }
+          gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --title "LogSeer GAMMA Installer $tag Portable" --notes "Experimental Windows x64 portable installer. Requires Windows PowerShell 5.1. No game files or music bundled. Full installation and GUI not validated on Windows."
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
